@@ -1,0 +1,26 @@
+@todoId = todo-1
+
+### Add a Todo
+
+POST http://localhost:3000/todos HTTP/1.1
+content-type: application/json
+
+{
+  "todoId": "{{todoId}}",
+  "todo": "Buy groceries"
+}
+
+### Get Todo Details
+
+GET http://localhost:3000/todos/{{todoId}} HTTP/1.1
+content-type: application/json
+
+### Resolve a Todo
+
+POST http://localhost:3000/todos/{{todoId}}/resolve HTTP/1.1
+content-type: application/json
+
+### Get Processor-TODO-List (todos pending expiration)
+
+GET http://localhost:3000/todos-to-expire HTTP/1.1
+content-type: application/json
