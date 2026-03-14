@@ -1,0 +1,54 @@
+@orderId = order-1
+
+### Assign Clerk (as clerk)
+
+POST http://localhost:3000/orders/{{orderId}}/assign HTTP/1.1
+X-User-Id: clerk-1
+X-User-Roles: ROLE_CLERK
+
+### Package Order (as clerk)
+
+POST http://localhost:3000/orders/{{orderId}}/package HTTP/1.1
+X-User-Id: clerk-1
+X-User-Roles: ROLE_CLERK
+
+### Ship Order (as clerk)
+
+POST http://localhost:3000/orders/{{orderId}}/ship HTTP/1.1
+X-User-Id: clerk-1
+X-User-Roles: ROLE_CLERK
+
+### Cancel Order (as clerk)
+
+POST http://localhost:3000/orders/{{orderId}}/cancel HTTP/1.1
+content-type: application/json
+X-User-Id: clerk-1
+X-User-Roles: ROLE_CLERK
+
+{
+  "reason": "Coffee brand out of stock"
+}
+
+### Block Customer (as admin — requires ROLE_ADMIN)
+
+POST http://localhost:3000/orders/{{orderId}}/block-customer HTTP/1.1
+content-type: application/json
+X-User-Id: admin-1
+X-User-Roles: ROLE_CLERK,ROLE_ADMIN
+
+{
+  "customerId": "customer-1",
+  "reason": "Too many unpaid orders"
+}
+
+### Block Customer (as clerk — should fail with AccessDeniedError)
+
+POST http://localhost:3000/orders/{{orderId}}/block-customer HTTP/1.1
+content-type: application/json
+X-User-Id: clerk-1
+X-User-Roles: ROLE_CLERK
+
+{
+  "customerId": "customer-1",
+  "reason": "Too many unpaid orders"
+}
