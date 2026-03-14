@@ -4,8 +4,7 @@ import {
   type Command,
 } from '@event-driven-io/emmett';
 import {
-  secured,
-  type Role,
+  Secured,
   type SecurityMetadata,
 } from '../security';
 import {
@@ -74,121 +73,108 @@ export type OrderCommand =
 ////////// Secured Command Handlers
 /////////////////////////////////////////
 
-// Each handler calls `secured()` with its required roles before
-// executing domain logic. This is the pattern from Chapter 40:
-// roles in metadata are checked against required roles.
+// The @Secured decorator checks the required roles from command metadata
+// before executing the handler — matching the book's Kotlin/Axon pattern.
+// This keeps domain logic free from security concerns.
 
-// @Secured("ROLE_CLERK")
-export const assignClerk = (
-  command: AssignClerk,
-  state: Order,
-): ClerkAssigned => {
-  secured(['ROLE_CLERK'], command.metadata);
+export class OrderCommandHandlers {
+  @Secured('ROLE_CLERK')
+  assignClerk(command: AssignClerk, state: Order): ClerkAssigned {
+    if (state.status !== 'New')
+      throw new IllegalStateError('Order already assigned');
 
-  if (state.status !== 'New')
-    throw new IllegalStateError('Order already assigned');
+    return {
+      type: 'ClerkAssigned',
+      data: {
+        orderId: command.data.orderId,
+        clerkId: command.metadata.userId,
+        assignedAt: command.metadata.now,
+      },
+    };
+  }
 
-  return {
-    type: 'ClerkAssigned',
-    data: {
-      orderId: command.data.orderId,
-      clerkId: command.metadata.userId,
-      assignedAt: command.metadata.now,
-    },
-  };
-};
+  @Secured('ROLE_CLERK')
+  packageOrder(command: PackageOrder, state: Order): OrderPackaged {
+    if (state.status !== 'Assigned')
+      throw new IllegalStateError('Order is not assigned');
 
-// @Secured("ROLE_CLERK")
-export const packageOrder = (
-  command: PackageOrder,
-  state: Order,
-): OrderPackaged => {
-  secured(['ROLE_CLERK'], command.metadata);
+    return {
+      type: 'OrderPackaged',
+      data: {
+        orderId: command.data.orderId,
+        packagedAt: command.metadata.now,
+      },
+    };
+  }
 
-  if (state.status !== 'Assigned')
-    throw new IllegalStateError('Order is not assigned');
+  @Secured('ROLE_CLERK')
+  shipOrder(command: ShipOrder, state: Order): OrderShipped {
+    if (state.status !== 'Packaged')
+      throw new IllegalStateError('Order is not packaged');
 
-  return {
-    type: 'OrderPackaged',
-    data: {
-      orderId: command.data.orderId,
-      packagedAt: command.metadata.now,
-    },
-  };
-};
+    return {
+      type: 'OrderShipped',
+      data: {
+        orderId: command.data.orderId,
+        shippedAt: command.metadata.now,
+      },
+    };
+  }
 
-// @Secured("ROLE_CLERK")
-export const shipOrder = (
-  command: ShipOrder,
-  state: Order,
-): OrderShipped => {
-  secured(['ROLE_CLERK'], command.metadata);
+  @Secured('ROLE_CLERK')
+  cancelOrder(command: CancelOrder, state: Order): OrderCancelled {
+    if (state.status === 'Shipped' || state.status === 'Cancelled')
+      throw new IllegalStateError('Order cannot be cancelled');
 
-  if (state.status !== 'Packaged')
-    throw new IllegalStateError('Order is not packaged');
+    return {
+      type: 'OrderCancelled',
+      data: {
+        orderId: command.data.orderId,
+        cancelledAt: command.metadata.now,
+        reason: command.data.reason,
+      },
+    };
+  }
 
-  return {
-    type: 'OrderShipped',
-    data: {
-      orderId: command.data.orderId,
-      shippedAt: command.metadata.now,
-    },
-  };
-};
+  @Secured('ROLE_ADMIN')
+  blockCustomer(command: BlockCustomer, state: Order): CustomerBlocked {
+    if (state.status === 'Cancelled')
+      throw new IllegalStateError('Order already cancelled');
 
-// @Secured("ROLE_CLERK")
-export const cancelOrder = (
-  command: CancelOrder,
-  state: Order,
-): OrderCancelled => {
-  secured(['ROLE_CLERK'], command.metadata);
+    return {
+      type: 'CustomerBlocked',
+      data: {
+        orderId: command.data.orderId,
+        customerId: command.data.customerId,
+        blockedAt: command.metadata.now,
+        reason: command.data.reason,
+      },
+    };
+  }
+}
 
-  if (state.status === 'Shipped' || state.status === 'Cancelled')
-    throw new IllegalStateError('Order cannot be cancelled');
+// Singleton instance for use in handlers
+export const handlers = new OrderCommandHandlers();
 
-  return {
-    type: 'OrderCancelled',
-    data: {
-      orderId: command.data.orderId,
-      cancelledAt: command.metadata.now,
-      reason: command.data.reason,
-    },
-  };
-};
-
-// @Secured("ROLE_ADMIN") — only admins can block customers
-export const blockCustomer = (
-  command: BlockCustomer,
-  state: Order,
-): CustomerBlocked => {
-  secured(['ROLE_ADMIN'], command.metadata);
-
-  if (state.status === 'Cancelled')
-    throw new IllegalStateError('Order already cancelled');
-
-  return {
-    type: 'CustomerBlocked',
-    data: {
-      orderId: command.data.orderId,
-      customerId: command.data.customerId,
-      blockedAt: command.metadata.now,
-      reason: command.data.reason,
-    },
-  };
-};
+// Convenience re-exports for backward compatibility
+export const assignClerk = handlers.assignClerk.bind(handlers);
+export const packageOrder = handlers.packageOrder.bind(handlers);
+export const shipOrder = handlers.shipOrder.bind(handlers);
+export const cancelOrder = handlers.cancelOrder.bind(handlers);
+export const blockCustomer = handlers.blockCustomer.bind(handlers);
 
 export const decide = (command: OrderCommand, state: Order) => {
   switch (command.type) {
     case 'AssignClerk':
-      return assignClerk(command, state);
+      return handlers.assignClerk(command, state);
     case 'PackageOrder':
-      return packageOrder(command, state);
+      return handlers.packageOrder(command, state);
     case 'ShipOrder':
-      return shipOrder(command, state);
+      return handlers.shipOrder(command, state);
     case 'CancelOrder':
-      return cancelOrder(command, state);
+      return handlers.cancelOrder(command, state);
     case 'BlockCustomer':
-      return blockCustomer(command, state);
+      return handlers.blockCustomer(command, state);
     default: {
       const _exhaustive: never = command;
       throw new EmmettError('Unknown command type');

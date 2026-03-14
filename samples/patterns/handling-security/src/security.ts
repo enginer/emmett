@@ -58,6 +58,27 @@ export const secured = <TMetadata extends SecurityMetadata>(
   }
 };
 
+// Legacy TypeScript decorator — equivalent to @Secured("ROLE_ADMIN")
+// in the book's Kotlin/Axon examples. Intercepts the method call,
+// extracts SecurityMetadata from the first argument's metadata field,
+// and checks roles before executing the handler.
+
+export function Secured(...requiredRoles: Role[]) {
+  return function (
+    _target: unknown,
+    _propertyKey: string,
+    descriptor: PropertyDescriptor,
+  ): PropertyDescriptor {
+    const original = descriptor.value;
+    descriptor.value = function (...args: unknown[]) {
+      const command = args[0] as { metadata: SecurityMetadata };
+      secured(requiredRoles, command.metadata);
+      return original.apply(this, args);
+    };
+    return descriptor;
+  };
+}
+
 /////////////////////////////////////////
 ////////// Express Middleware
 /////////////////////////////////////////
