@@ -1,5 +1,5 @@
 {
-  "name": "@event-driven-io/emmett-opossum",
+  "name": "@enginer/emmett-opossum",
   "type": "module",
   "version": "0.43.0-beta.12",
   "description": "Emmett - Opossum-js - Event Sourcing development made simple",
